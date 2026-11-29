@@ -19,6 +19,11 @@ class RunInfo(BaseModel):
     status: RunStatus
     settings: dict
     decision: str | None
+    parent_run_id: int | None = None
+    correction_signature: str | None = None
+    suspended_features: list[str] = []
+    stale: bool = False
+    review_source: str | None = None
 
 
 class ReviewCreate(BaseModel):
@@ -30,3 +35,4 @@ class ReviewCreate(BaseModel):
 class ReviewInfo(ReviewCreate):
     run_id: int
     created_at: str
+    source: str = 'manual'

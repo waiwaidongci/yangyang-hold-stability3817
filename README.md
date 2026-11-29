@@ -68,4 +68,17 @@ python3 -c 'import json,sys; print(json.dumps({"name":"验收回导台账","csv"
 6. 08:45，使用查阅账号下载 `GET /api/runs/{run_id}/export/items` 与 `/export/metrics`。写入请求和私有读取需要 `Authorization: Bearer <access_token>`。
 7. 08:50，负责人在 `GET /api/audit` 核对导入、排队、执行、完成及复核状态。
 
-状态和角色集中在 `backend/src/constants/workflow.py`，由 API schema、服务和数据表引用。项目模型在 `backend/src/domain`，依次包含数据契约、演示采样、行校验、拟合、评估和业务决策。项目首次在容器数据库运行时由 `backend/migrations/bootstrap.py` 建表。用 `docker compose down` 停止，演示验收完成后可用 `docker compose down -v --remove-orphans` 移除演示卷。
+状态和角色集中在 `backend/src/constants/workflow.py`，由 API schema、服务和数据表引用。项目模型在 `backend/src/domain`，依次包含数据契约、演示采样、行校验、拟合、评估和业务决策。项目首次在容器数据库运行时由 `backend/migrations/bootstrap.py` 建表，已存在的旧库启动时自动补齐更正工作流所需列，历史运行与复核不受影响。用 `docker compose down` 停止，演示验收完成后可用 `docker compose down -v --remove-orphans` 移除演示卷。
+
+## 晚到检定记录的更正流程
+
+实验室晚到的检定记录可能指出已签发测项使用了错误读数。更正只追加入账，原始台账与原签发运行始终保留可查：
+
+1. 分析员对已导入台账调用 `POST /api/datasets/{id}/corrections`，提交 `record_id`、`field`（六个读数或盲评分 `panel_score_delta`）、`new_value` 和原因。编号、门店与分区不可更正。
+2. 暂停范围按字段确定：改测项读数只暂停该测项；改盲评分则暂停所有用过该分数的测项。暂停写入该数据集下每个已批准且未失效的运行，正式导出（`/export/items`、`/export/metrics`）继续发布其余测项，并在 metrics 中附 `suspended_features` 清单。
+3. 系统按更正后的台账自动排队“更正复算”（普通运行的子运行，携带更正版本签名），用相同设置重算店内方向、逐店留一稳定性与业务判定。
+4. 方向、稳定性和判定都未变：复算自动恢复原批准（复核记录标记 `source=auto_restored`），原运行标记 `stale` 并从正式清单与导出中退场，但分析员和负责人仍可查看原签发依据。
+5. 任一方向或判定变化：复算保持待复核，由负责人在 `POST /api/runs/{run_id}/review` 重新复核后才能导出。
+6. 复算或人工复核与新更正并发时，按更正签名识别晚到结果：签名过期的复算落为 `stale`，不能恢复签发，系统自动按最新更正版本补排复算；worker 崩溃恢复时同样处理中断的旧复算。
+
+`GET /api/datasets/{id}/corrections` 可按入账顺序查看全部更正条目，包括每次的原值、新值、暂停测项和版本签名；同一单元格允许连续更正，入账前会先重放到当前版本再核对。

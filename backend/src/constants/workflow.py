@@ -17,3 +17,8 @@ class RunStatus(StrEnum):
 class Decision(StrEnum):
     APPROVED = 'approved'
     REJECTED = 'rejected'
+
+
+class ReviewSource(StrEnum):
+    MANUAL = 'manual'
+    AUTO_RESTORED = 'auto_restored'

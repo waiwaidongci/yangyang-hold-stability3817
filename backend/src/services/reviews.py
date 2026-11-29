@@ -8,7 +8,8 @@ from src.services.audit import record, utc_stamp
 
 
 def review_info(review):
-    return {'run_id': review.run_id, 'decision': review.decision, 'note': review.note, 'created_at': review.created_at}
+    return {'run_id': review.run_id, 'decision': review.decision, 'note': review.note,
+            'created_at': review.created_at, 'source': review.source}
 
 
 def submit(session, run_id, payload, actor):
@@ -17,6 +18,9 @@ def submit(session, run_id, payload, actor):
         raise LookupError('找不到运行')
     if run.status != RunStatus.COMPLETED or session.get(Review, run_id):
         raise HTTPException(409, '仅可复核一次，且计算必须成功完成')
+    if run.stale:
+        # 复算或复核与更正并发：旧结果晚到也不能恢复签发。
+        raise HTTPException(409, '该运行已被更新的更正取代，旧结果不能恢复签发，请复核最新复算')
     review = Review(run_id=run_id, reviewer_id=actor.id, decision=payload.decision,
                     note=payload.note, created_at=utc_stamp())
     session.add(review)
